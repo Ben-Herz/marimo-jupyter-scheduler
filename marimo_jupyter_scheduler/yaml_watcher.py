@@ -270,11 +270,18 @@ class YamlScheduleWatcher:
         if not input_filename:
             return
 
-        target = os.path.join(self._staging_path(), job_definition_id, input_filename)
+        from .scheduler import write_source_marker
+
+        staging_path = self._staging_path()
+        source = os.path.join(self.root_dir, input_filename)
+        if os.path.exists(source):
+            # Runs execute the live notebook; the marker tells MarimoScheduler where it is.
+            write_source_marker(staging_path, job_definition_id, input_filename)
+
+        target = os.path.join(staging_path, job_definition_id, input_filename)
         if os.path.exists(target):
             return
 
-        source = os.path.join(self.root_dir, input_filename)
         if not os.path.exists(source):
             logger.warning(
                 "marimo-jupyter-scheduler: cannot stage '%s' for definition %s: "

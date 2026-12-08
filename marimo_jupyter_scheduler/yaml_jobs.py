@@ -24,7 +24,7 @@ Example YAML:
           - daily
           - finance
         enabled: true
-        max_kept_outputs: 10
+        max_kept_outputs: 10   # finished runs to keep (default: server keep_runs)
 """
 
 from __future__ import annotations
@@ -162,7 +162,16 @@ def _parse_entry(
     if isinstance(output_formats, str):
         output_formats = [output_formats]
 
-    max_kept_outputs = int(entry.get("max_kept_outputs", 10))
+    # Retention: how many finished runs to keep. Stored as the _keep_runs
+    # parameter, which MarimoScheduler.prune_runs reads; when absent the
+    # server-wide MarimoScheduler.keep_runs applies.
+    if entry.get("max_kept_outputs") is not None:
+        try:
+            parameters["_keep_runs"] = int(entry["max_kept_outputs"])
+        except (TypeError, ValueError):
+            raise YamlParseError(
+                f"schedule '{name}': 'max_kept_outputs' must be an integer"
+            ) from None
 
     job_def: dict[str, Any] = {
         "name": name,
@@ -171,7 +180,6 @@ def _parse_entry(
         "schedule": cron,
         "timezone": timezone_str,
         "parameters": parameters,
-        "max_kept_outputs": max_kept_outputs,
         # Store provenance so we can detect duplicates / stale entries
         "_source": {
             "file": source_file,

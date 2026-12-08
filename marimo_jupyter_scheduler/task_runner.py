@@ -16,11 +16,16 @@ to use the fixed Cache. Configure in jupyter_server_config.py:
 
 from __future__ import annotations
 
+import logging
+
+from jupyter_scheduler.models import CreateJobFromDefinition
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from jupyter_scheduler.task_runner import Base, Cache, TaskRunner
+
+logger = logging.getLogger(__name__)
 
 
 class FixedCache(Cache):
@@ -48,3 +53,28 @@ class FixedTaskRunner(TaskRunner):
         self.cache = FixedCache()
         from jupyter_scheduler.task_runner import PriorityQueue
         self.queue = PriorityQueue()
+
+    def create_job(self, job_definition_id: str) -> str | None:
+        """Start a scheduled run, going through the scheduler.
+
+        The base class builds the job itself from the definition's staged
+        snapshot, bypassing Scheduler.create_job_from_definition, so
+        MarimoScheduler's live-notebook input and retention never ran for cron
+        runs. It also starts a run even if the previous one is still going.
+        """
+        definition = self.scheduler.get_job_definition(job_definition_id)
+        if not (definition and definition.active):
+            return None
+
+        if getattr(self.scheduler, "skip_overlapping_runs", False):
+            running = self.scheduler.running_job(job_definition_id)
+            if running:
+                logger.warning(
+                    "Skipping scheduled run of '%s': previous run %s is still running",
+                    definition.name, running,
+                )
+                return None
+
+        return self.scheduler.create_job_from_definition(
+            job_definition_id, CreateJobFromDefinition()
+        )

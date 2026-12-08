@@ -129,3 +129,32 @@ def test_invalid_yaml_raises(tmp_yaml):
     """)
     with pytest.raises(YamlParseError):
         parse_schedule_file(p)
+
+
+def test_max_kept_outputs_becomes_keep_runs_parameter(tmp_path):
+    from marimo_jupyter_scheduler.yaml_jobs import parse_schedule_file
+
+    f = tmp_path / "a.marimo-schedule.yml"
+    f.write_text(
+        "version: '1'\n"
+        "schedules:\n"
+        "  - {name: a, notebook: a.py, cron: '* * * * *', max_kept_outputs: 14}\n"
+        "  - {name: b, notebook: b.py, cron: '* * * * *'}\n"
+    )
+    a, b = parse_schedule_file(f)
+    assert a["parameters"]["_keep_runs"] == 14
+    assert "_keep_runs" not in b["parameters"]
+    assert "max_kept_outputs" not in a
+
+
+def test_max_kept_outputs_must_be_integer(tmp_path):
+    from marimo_jupyter_scheduler.yaml_jobs import YamlParseError, parse_schedule_file
+
+    f = tmp_path / "a.marimo-schedule.yml"
+    f.write_text(
+        "version: '1'\n"
+        "schedules:\n"
+        "  - {name: a, notebook: a.py, cron: '* * * * *', max_kept_outputs: lots}\n"
+    )
+    with pytest.raises(YamlParseError, match="max_kept_outputs"):
+        parse_schedule_file(f)
